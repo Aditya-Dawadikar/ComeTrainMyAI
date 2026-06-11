@@ -1,0 +1,8 @@
+torch
+torchvision
+transformers
+pillow
+requests
+fastapi
+uvicorn[standard]
+python-multipart
