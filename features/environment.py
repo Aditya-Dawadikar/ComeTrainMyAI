@@ -11,10 +11,19 @@ from unittest.mock import MagicMock, patch
 # Ensure the project root (parent of features/) is importable.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+# Set before any step module is imported. Behave loads this environment
+# module (load_hooks) before features/steps/*.py (load_step_definitions),
+# and several step modules import inference.db/registry (directly or via
+# inference.registry/model_loader/scripts.seed_registry) at module level.
+# Those imports compute DATA_DIR/DB_PATH from INFERENCE_DATA_DIR once and
+# cache it - if it isn't set yet at that point, tests read/write the real
+# inference/data/predictions.db instead of this temp directory.
+_TMP_DATA_DIR = tempfile.mkdtemp(prefix="inference-test-")
+os.environ["INFERENCE_DATA_DIR"] = _TMP_DATA_DIR
+
 
 def before_all(context):
-    context.tmp_data_dir = tempfile.mkdtemp(prefix="inference-test-")
-    os.environ["INFERENCE_DATA_DIR"] = context.tmp_data_dir
+    context.tmp_data_dir = _TMP_DATA_DIR
 
     context.processor_patcher = patch(
         "transformers.AutoImageProcessor.from_pretrained", return_value=MagicMock()
