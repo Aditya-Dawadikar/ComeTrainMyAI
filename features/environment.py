@@ -26,7 +26,15 @@ def before_all(context):
     context.processor_patcher.start()
     context.model_patcher.start()
 
-    from inference import main as app_module
+    from inference import db, registry, storage
+
+    db.init_db()
+    registry.init_registry()
+    registry.register_model("v1", "s3://test-bucket/models/model_v1/", status="LIVE")
+    registry.register_model("v2", "s3://test-bucket/models/model_v2/", status="SHADOW")
+
+    with patch.object(storage, "download_directory"):
+        from inference import main as app_module
 
     def fake_run_inference(bundle, image):
         if bundle is app_module.LIVE:
@@ -49,9 +57,14 @@ def before_scenario(context, scenario):
     db = context.app_module.db
     with sqlite3.connect(db.DB_PATH) as conn:
         conn.execute("DELETE FROM predictions")
+        conn.execute("DELETE FROM models")
+        conn.execute("DELETE FROM activity_log")
 
     for image_file in context.app_module.IMAGES_DIR.glob("*"):
         image_file.unlink()
+
+    context.model_ids = {}
+    context.error = None
 
 
 def after_all(context):

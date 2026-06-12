@@ -3,16 +3,20 @@
 Run with:
     uvicorn inference.main:app --reload
 
-Configure models via environment variables:
-    LIVE_MODEL   (default: google/vit-base-patch16-224)
-    SHADOW_MODEL (default: google/vit-base-patch16-384)
+Models are loaded from the model registry + S3 (see inference/registry.py,
+inference/storage.py and inference/model_loader.py). Before running for the
+first time, bootstrap the registry with:
+
+    python -m scripts.seed_registry
+
+Environment variables can be set via a .env file in the project root.
+See .env.example for the full list of supported variables.
 """
 
 import asyncio
 import io
 import os
 import uuid
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
@@ -20,17 +24,14 @@ import torch
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel
-from transformers import AutoImageProcessor, AutoModelForImageClassification
 
-from . import db
-
-LIVE_MODEL = os.environ.get("LIVE_MODEL", "google/vit-base-patch16-224")
-SHADOW_MODEL = os.environ.get("SHADOW_MODEL", "google/vit-base-patch16-384")
+from . import db, model_loader, registry
 
 DATA_DIR = Path(os.environ.get("INFERENCE_DATA_DIR", str(Path(__file__).parent / "data")))
 IMAGES_DIR = DATA_DIR / "images"
 IMAGES_DIR.mkdir(parents=True, exist_ok=True)
 db.init_db()
+registry.init_registry()
 
 app = FastAPI(title="ViT Image Classifier",
               docs_url="/docs",
@@ -39,25 +40,11 @@ app = FastAPI(title="ViT Image Classifier",
 torch.set_grad_enabled(False)
 
 
-@dataclass
-class ModelBundle:
-    name: str
-    processor: AutoImageProcessor
-    model: AutoModelForImageClassification
+LIVE = model_loader.load_live_bundle()
+SHADOW = model_loader.load_shadow_bundle()
 
 
-def load_bundle(name: str) -> ModelBundle:
-    processor = AutoImageProcessor.from_pretrained(name)
-    model = AutoModelForImageClassification.from_pretrained(name)
-    model.eval()
-    return ModelBundle(name=name, processor=processor, model=model)
-
-
-LIVE = load_bundle(LIVE_MODEL)
-SHADOW = load_bundle(SHADOW_MODEL)
-
-
-def run_inference(bundle: ModelBundle, image: Image.Image) -> dict:
+def run_inference(bundle: model_loader.ModelBundle, image: Image.Image) -> dict:
     inputs = bundle.processor(images=image, return_tensors="pt")
     outputs = bundle.model(**inputs)
     probs = torch.softmax(outputs.logits, dim=-1)[0]
