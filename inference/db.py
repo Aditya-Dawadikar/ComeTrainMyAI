@@ -6,6 +6,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 DATA_DIR = Path(os.environ.get("INFERENCE_DATA_DIR", str(Path(__file__).parent / "data")))
 DB_PATH = DATA_DIR / "predictions.db"
 

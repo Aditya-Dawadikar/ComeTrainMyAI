@@ -44,3 +44,9 @@ Thumbs.db
 
 # Stored prediction images and database
 inference/data/
+
+# Environment variables
+.env
+
+# local
+/local/
