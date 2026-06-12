@@ -135,3 +135,8 @@ def step_check_latest_shadow_model_version(context, version):
 @then("there is no latest shadow model")
 def step_no_latest_shadow_model(context):
     assert context.latest_shadow_model is None, context.latest_shadow_model
+
+
+@given("the registry is empty")
+def step_registry_is_empty(context):
+    pass
